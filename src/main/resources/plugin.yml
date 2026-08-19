@@ -1,0 +1,21 @@
+name: TuesdayTwister
+version: '${project.version}'
+main: org.xpfarm.tuesdaytwister.TuesdayTwisterPlugin
+api-version: '26.1'
+author: Carmelo Santana
+website: https://xpfarm.org
+description: Summons an on-brand, growing Wither Storm raid boss with tentacles, tractor beams, and a command-block core weak point
+
+commands:
+  twister:
+    description: Summon and manage the Wither Storm
+    usage: /twister <spawn [player|x y z] [world] | despawn [all] | give [player] | list | info | reload>
+    aliases: [tuesdaytwister]
+
+permissions:
+  tuesdaytwister.summon:
+    description: Summon the Wither Storm, use the Command Block Book, and view storm info
+    default: op
+  tuesdaytwister.admin:
+    description: Despawn storms, list active storms, and reload the configuration
+    default: op

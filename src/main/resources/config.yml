@@ -1,0 +1,79 @@
+# TuesdayTwister configuration.
+# Every value has a safe default; /twister reload applies changes without a restart.
+
+# Maximum number of Wither Storms that may be active at once.
+max-active-storms: 1
+
+# Command-block core hit points. The storm is invulnerable until phase 3 exposes the core.
+health: 400.0
+
+# Growth is a single progress value. Time adds progress each second; eating adds progress.
+# Crossing a threshold advances the phase and re-scales the storm.
+growth:
+  time-progress-per-second: 1.0
+  progress-per-block: 0.5
+  progress-per-mob: 2.0
+  phase2-threshold: 60.0
+  phase3-threshold: 180.0
+
+movement:
+  # Blocks per tick the storm drifts toward its target, per phase (1-indexed).
+  phase-speed: [0.10, 0.15, 0.28]
+  # If the target is farther than this many blocks, the storm gives up and despawns.
+  leash-range: 256
+  # Despawn (and restore the world) if the storm has existed this long with no target.
+  despawn-after-seconds: 600
+  # Keep the storm's chunk loaded so it stays active with no player nearby.
+  force-load-chunks: true
+
+tractor-beam:
+  radius: 24
+  pull-strength: 0.35
+  wither-duration-ticks: 100
+  wither-amplifier: 0
+
+consumption:
+  radius: 6
+  max-blocks-per-tick: 8
+  # Blocks the storm will never eat (protects bedrock and player storage).
+  protected-blocks:
+    - BEDROCK
+    - CHEST
+    - TRAPPED_CHEST
+    - BARREL
+    - SHULKER_BOX
+    - ENDER_CHEST
+
+corruption:
+  radius: 10
+  # Terrain converts through this palette as the aura spreads. Restored on death/despawn.
+  palette:
+    - COBBLED_DEEPSLATE
+    - BLACKSTONE
+    - GILDED_BLACKSTONE
+    - CRYING_OBSIDIAN
+    - OBSIDIAN
+
+skulls:
+  interval-ticks: 60
+  power: 2
+  incendiary: true
+
+world-restore:
+  on-death: true
+  on-despawn: true
+  # Persist snapshots to disk so a server restart can still restore eaten/corrupted terrain.
+  persist-snapshots: true
+
+ambience:
+  roar: true
+  lightning: true
+  cloud-particles: true
+
+# Items dropped when the core is destroyed. Format: MATERIAL:amount
+loot:
+  - NETHER_STAR:1
+
+summon-item:
+  enabled: true
+  recipe-enabled: true
