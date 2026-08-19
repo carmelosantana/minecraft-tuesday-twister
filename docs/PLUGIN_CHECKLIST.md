@@ -6,7 +6,7 @@ Copy this file for one plugin and replace every `<...>` field. Leave an unchecke
 - Slug: `tuesday-twister`
 - Repository: `carmelosantana/minecraft-tuesday-twister`
 - Owner: `Carmelo Santana`
-- Target version: `0.1.0`
+- Target version: `0.1.1`
 - Paper version: `26.1.2 build 74`
 - Java version: `25`
 - Updater destination: `tuesday-twister.jar`
@@ -139,6 +139,7 @@ block) summon. **No gates intentionally withheld.**
 - [x] Successful tag Actions run and GitHub release are recorded. — tag run `32280257229` **success**; release [v0.1.0](https://github.com/carmelosantana/minecraft-tuesday-twister/releases/tag/v0.1.0) (stable, not prerelease).
 - [x] Release contains exactly one updater-matching JAR plus `SHA256SUMS.txt` and no `original-*` JAR. — assets: `tuesday-twister-0.1.0.jar` + `SHA256SUMS.txt`; 1 releasable JAR, 0 `original-*`.
 - [x] Downloaded release assets pass `sha256sum --check SHA256SUMS.txt`. — `tuesday-twister-0.1.0.jar: OK`.
+- [x] **v0.1.1 balance patch** (2026-08-19): growth-pacing + spawn-placement fix for the gate-12 play-test bug. Commit `9aef2d9` (main CI run `32309698709` success); tag run `32309750335` success; release [v0.1.1](https://github.com/carmelosantana/minecraft-tuesday-twister/releases/tag/v0.1.1) assets `tuesday-twister-0.1.1.jar` + `SHA256SUMS.txt` (1 JAR, 0 `original-*`), `sha256sum --check` OK. Rate-limited `Consumption` to `consumption.interval-ticks`; retuned `growth.*`; added `spawn.offset-distance/offset-height` (pure `SpawnPlacement`, unit-tested) + `spawn.grace-seconds`. Gate 7a re-verified (green stack, clean logs, storm held `super_wither`); 40 unit tests pass. Updater unpinned → auto-follows latest, no manifest change, no matrix re-trigger.
 
 ## 10. Updater
 
@@ -162,5 +163,5 @@ nothing — not release, not enrolment, not handoff.
 - [ ] Known limitations, skipped checks, configuration or migration notes, rollback guidance, and follow-up owner are recorded.
 - [ ] Evidence distinguishes source commit, published tag/release, updater state, and deployed state without exposing secrets.
 - [x] Client play-test obligation recorded with a named owner and a target date: `Carmelo Santana` / `2026-08-19` (performed same day; re-test owed after the v0.1.1 balance patch).
-- [ ] Client play-test outcome recorded once performed, covering Java join, Bedrock join, and any form, inventory, or rendered item behavior this plugin introduces. — **Performed 2026-08-19 (Java): summon works** — the storm spawns and functions. **Bug found:** growth accrues ~20× too fast (per-tick `Consumption` ≈ 80 progress/s vs phase thresholds 60/180), so it jumps to Destroyer in ~2s → instantly huge, 3 tractor beams, and the summoner (spawned on top of it) is pulled in and killed. Fix plan in memory `tuesday-twister-rebalance` and to ship as **v0.1.1** (rate-limit consumption, re-tune growth, spawn offset/grace, beam-feel). Box left unchecked pending the post-patch re-play-test.
+- [ ] Client play-test outcome recorded once performed, covering Java join, Bedrock join, and any form, inventory, or rendered item behavior this plugin introduces. — **Performed 2026-08-19 (Java): summon works** — the storm spawns and functions. **Bug found:** growth accrues ~20× too fast (per-tick `Consumption` ≈ 80 progress/s vs phase thresholds 60/180), so it jumps to Destroyer in ~2s → instantly huge, 3 tractor beams, and the summoner (spawned on top of it) is pulled in and killed. Fix plan in memory `tuesday-twister-rebalance` and to ship as **v0.1.1** (rate-limit consumption, re-tune growth, spawn offset/grace, beam-feel). Box left unchecked pending the post-patch re-play-test. **UPDATE: v0.1.1 shipped 2026-08-19** with all four fixes (see gate 9); headless gate 7a confirmed the storm now holds `super_wither` after summon. Box stays unchecked pending the **client re-play-test** (Java + Bedrock): confirm offset/grace stop the instant-death, phase pacing feels right (dial `growth.*` / `consumption.interval-ticks` live via `/twister reload`), and the tractor beam is escapable once phase 2 hits.
 - [ ] Public deployment reachability confirmed during that pass: `play.xpfarm.org` reaches the intended Java and Bedrock entry points.
