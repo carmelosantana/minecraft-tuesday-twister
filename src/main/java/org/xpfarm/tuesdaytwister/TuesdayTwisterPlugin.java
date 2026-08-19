@@ -9,26 +9,82 @@
  */
 package org.xpfarm.tuesdaytwister;
 
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.xpfarm.tuesdaytwister.command.TwisterCommand;
+import org.xpfarm.tuesdaytwister.config.TwisterConfig;
+import org.xpfarm.tuesdaytwister.item.SummonItem;
+import org.xpfarm.tuesdaytwister.listener.StormListener;
+import org.xpfarm.tuesdaytwister.storm.StormManager;
 
 /**
- * Plugin bootstrap.
- *
- * <p>Scaffold stub: this establishes a buildable, loadable plugin so CI is green from the first
- * push. The Wither Storm engine (summoning, the display-entity rig, growth, tractor beams,
- * corruption, world snapshot/restore, and the command-block core) is implemented at gate 4 by
- * {@code minecraft-plugin-dev}, per {@code docs/superpowers/specs/2026-08-19-tuesday-twister-design.md}.
+ * Plugin bootstrap: builds the {@link Keys}, {@link TwisterConfig}, and {@link StormManager}, cleans
+ * up orphaned rigs/snapshots from a previous run, starts the global storm tick, and wires the
+ * {@code /twister} command, the {@link StormListener}, and the craftable summon recipe.
  */
 public final class TuesdayTwisterPlugin extends JavaPlugin {
+
+    private Keys keys;
+    private TwisterConfig config;
+    private StormManager manager;
+    private SummonItem summonItem;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        getLogger().info("TuesdayTwister enabled (scaffold stub; engine implemented at gate 4).");
+
+        keys = new Keys(this);
+        config = new TwisterConfig(this);
+        manager = new StormManager(this, keys, config);
+        summonItem = new SummonItem(this, keys);
+
+        manager.cleanupOrphans();
+        manager.start();
+
+        PluginCommand command = getCommand("twister");
+        if (command != null) {
+            TwisterCommand executor = new TwisterCommand(this, manager, config, summonItem);
+            command.setExecutor(executor);
+            command.setTabCompleter(executor);
+        } else {
+            getLogger().severe("Command 'twister' is missing from plugin.yml; it will not respond.");
+        }
+
+        getServer().getPluginManager()
+                .registerEvents(new StormListener(manager, config, keys, summonItem), this);
+
+        applyRecipe();
+
+        getLogger().info("TuesdayTwister enabled.");
     }
 
     @Override
     public void onDisable() {
+        if (manager != null) {
+            manager.shutdown();
+        }
         getLogger().info("TuesdayTwister disabled.");
+    }
+
+    /**
+     * Re-reads {@code config.yml} and re-applies the derived state that depends on it (currently the
+     * summon recipe). Invoked by {@code /twister reload}.
+     */
+    public void reload() {
+        config.reload(this);
+        applyRecipe();
+    }
+
+    /**
+     * Registers the summon-item recipe when both the item and the recipe are enabled, and removes any
+     * stale registration otherwise. {@link SummonItem#registerRecipe()} first clears any existing
+     * recipe under the same key, so this is safe to call repeatedly across reloads.
+     */
+    private void applyRecipe() {
+        if (config.summonItemEnabled() && config.recipeEnabled()) {
+            summonItem.registerRecipe();
+        } else {
+            getServer().removeRecipe(keys.summonItem);
+        }
     }
 }

@@ -1,0 +1,157 @@
+/*
+ * TuesdayTwister - the event glue: summon-on-use, target cleanup, and core-hit routing.
+ * Copyright (C) 2026 Carmelo Santana
+ *
+ * This program is free software: you can redistribute it and/or modify it under the
+ * terms of the GNU Affero General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later version.
+ * See the LICENSE file at the project root for the full license text.
+ */
+package org.xpfarm.tuesdaytwister.listener;
+
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Interaction;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.persistence.PersistentDataType;
+import org.xpfarm.tuesdaytwister.Keys;
+import org.xpfarm.tuesdaytwister.config.TwisterConfig;
+import org.xpfarm.tuesdaytwister.item.SummonItem;
+import org.xpfarm.tuesdaytwister.storm.StormManager;
+import org.xpfarm.tuesdaytwister.storm.WitherStorm;
+
+/**
+ * Wires player actions to the storm engine:
+ *
+ * <ul>
+ *   <li><b>Summon on use</b> — a main-hand right-click with a {@link SummonItem} (and the
+ *       {@code tuesdaytwister.summon} permission) spawns a storm at the player and consumes one item.
+ *   <li><b>Target cleanup</b> — when a player quits, any storm targeting them drops the target so it
+ *       retargets on its next tick (the storm already ignores offline players, so this is a courtesy).
+ *   <li><b>Core-hit routing</b> — a hit on the core {@link Interaction} routes {@link
+ *       TwisterConfig#coreDamagePerHit()} into the owning storm's {@link WitherStorm#damage(double)}
+ *       (which only lands while the core is exposed).
+ * </ul>
+ *
+ * <p><b>Core-hit path.</b> Paper's {@link PrePlayerAttackEntityEvent} is the primary route and is the
+ * one expected to fire when a player left-clicks the {@link Interaction} hitbox. Because Interaction
+ * attack delivery has historically been version-sensitive, {@link EntityDamageByEntityEvent} is kept
+ * as a fallback. Both funnel through {@link #routeCoreHit} with per-tick de-duplication so a single
+ * swing is never counted twice. Gate 7a confirms which path fires and removes the dead one.
+ *
+ * <p>Bedrock-safe: the only player input is a right-click and a left-click attack, both of which
+ * Geyser translates natively; there is no chat prompt, GUI, or Java-only interaction.
+ */
+public final class StormListener implements Listener {
+
+    private final StormManager manager;
+    private final TwisterConfig config;
+    private final Keys keys;
+    private final SummonItem summonItem;
+
+    /** Identifies the last core hit already routed (storm id + server tick), for de-duplication. */
+    private String lastRoutedKey;
+
+    public StormListener(StormManager manager, TwisterConfig config, Keys keys, SummonItem summonItem) {
+        this.manager = manager;
+        this.config = config;
+        this.keys = keys;
+        this.summonItem = summonItem;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return; // ignore the off-hand duplicate event
+        }
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        if (!summonItem.isSummonItem(event.getItem())) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (!player.hasPermission("tuesdaytwister.summon")) {
+            return;
+        }
+
+        event.setCancelled(true);
+        if (manager.spawn(player.getLocation()).isEmpty()) {
+            return; // at the storm cap; the item is not consumed
+        }
+        consumeOne(player);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        for (WitherStorm storm : manager.active()) {
+            if (player.equals(storm.target())) {
+                storm.setTarget(null);
+            }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onAttack(PrePlayerAttackEntityEvent event) {
+        routeCoreHit(event.getAttacked());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent event) {
+        routeCoreHit(event.getEntity());
+    }
+
+    // --- Internals ------------------------------------------------------------------------------
+
+    /**
+     * Routes a hit on the tagged core {@link Interaction} to its storm, once per server tick. Returns
+     * quietly for any non-core entity or when no active storm matches the stored id.
+     */
+    private void routeCoreHit(Entity attacked) {
+        if (!(attacked instanceof Interaction interaction)) {
+            return;
+        }
+        var pdc = interaction.getPersistentDataContainer();
+        if (!pdc.has(keys.core, PersistentDataType.STRING)) {
+            return;
+        }
+        String stormId = pdc.get(keys.stormId, PersistentDataType.STRING);
+        if (stormId == null) {
+            return;
+        }
+
+        long tick = interaction.getServer().getCurrentTick();
+        String dedupeKey = stormId + '@' + tick;
+        if (dedupeKey.equals(lastRoutedKey)) {
+            return; // already routed this swing via the other event path this tick
+        }
+
+        for (WitherStorm storm : manager.active()) {
+            if (storm.id().toString().equals(stormId)) {
+                storm.damage(config.coreDamagePerHit());
+                lastRoutedKey = dedupeKey;
+                return;
+            }
+        }
+    }
+
+    private void consumeOne(Player player) {
+        var inventory = player.getInventory();
+        var inHand = inventory.getItemInMainHand();
+        int amount = inHand.getAmount();
+        if (amount <= 1) {
+            inventory.setItemInMainHand(null);
+        } else {
+            inHand.setAmount(amount - 1);
+        }
+    }
+}
