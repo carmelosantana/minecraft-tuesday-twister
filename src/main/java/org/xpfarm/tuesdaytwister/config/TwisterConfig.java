@@ -40,6 +40,10 @@ public final class TwisterConfig {
     private double phase2Threshold;
     private double phase3Threshold;
 
+    private double spawnOffsetDistance;
+    private double spawnOffsetHeight;
+    private int spawnGraceSeconds;
+
     private double[] phaseSpeed;
     private int leashRange;
     private int despawnAfterSeconds;
@@ -50,8 +54,9 @@ public final class TwisterConfig {
     private int witherDurationTicks;
     private int witherAmplifier;
 
+    private int consumptionIntervalTicks;
     private int consumptionRadius;
-    private int maxBlocksPerTick;
+    private int maxBlocksPerCycle;
     private Set<Material> protectedBlocks;
 
     private int corruptionRadius;
@@ -96,15 +101,19 @@ public final class TwisterConfig {
         health = above(cfg.getDouble("health", 400.0), 0.0, 400.0, "health", log);
 
         timeProgressPerSecond = cfg.getDouble("growth.time-progress-per-second", 1.0);
-        progressPerBlock = cfg.getDouble("growth.progress-per-block", 0.5);
-        progressPerMob = cfg.getDouble("growth.progress-per-mob", 2.0);
-        phase2Threshold = atLeast(cfg.getDouble("growth.phase2-threshold", 60.0), 0.0, "growth.phase2-threshold", log);
-        phase3Threshold = atLeast(cfg.getDouble("growth.phase3-threshold", 180.0), 0.0, "growth.phase3-threshold", log);
+        progressPerBlock = cfg.getDouble("growth.progress-per-block", 0.25);
+        progressPerMob = cfg.getDouble("growth.progress-per-mob", 1.0);
+        phase2Threshold = atLeast(cfg.getDouble("growth.phase2-threshold", 45.0), 0.0, "growth.phase2-threshold", log);
+        phase3Threshold = atLeast(cfg.getDouble("growth.phase3-threshold", 120.0), 0.0, "growth.phase3-threshold", log);
         if (phase3Threshold < phase2Threshold) {
             log.warning("growth.phase3-threshold (" + phase3Threshold + ") is below phase2-threshold ("
                     + phase2Threshold + "); clamping phase3 to phase2.");
             phase3Threshold = phase2Threshold;
         }
+
+        spawnOffsetDistance = atLeast(cfg.getDouble("spawn.offset-distance", 20.0), 0.0, "spawn.offset-distance", log);
+        spawnOffsetHeight = atLeast(cfg.getDouble("spawn.offset-height", 12.0), 0.0, "spawn.offset-height", log);
+        spawnGraceSeconds = atLeast((int) cfg.getLong("spawn.grace-seconds", 5), 0, "spawn.grace-seconds", log);
 
         phaseSpeed = readPhaseSpeed(cfg, log);
         leashRange = atLeast((int) cfg.getLong("movement.leash-range", 256), 1, "movement.leash-range", log);
@@ -117,8 +126,11 @@ public final class TwisterConfig {
         witherDurationTicks = (int) cfg.getLong("tractor-beam.wither-duration-ticks", 100);
         witherAmplifier = (int) cfg.getLong("tractor-beam.wither-amplifier", 0);
 
+        consumptionIntervalTicks =
+                atLeast((int) cfg.getLong("consumption.interval-ticks", 20), 1, "consumption.interval-ticks", log);
         consumptionRadius = atLeast((int) cfg.getLong("consumption.radius", 6), 1, "consumption.radius", log);
-        maxBlocksPerTick = atLeast((int) cfg.getLong("consumption.max-blocks-per-tick", 8), 0, "consumption.max-blocks-per-tick", log);
+        maxBlocksPerCycle =
+                atLeast((int) cfg.getLong("consumption.max-blocks-per-cycle", 6), 0, "consumption.max-blocks-per-cycle", log);
         protectedBlocks = readMaterialSet(cfg, "consumption.protected-blocks", log);
 
         corruptionRadius = atLeast((int) cfg.getLong("corruption.radius", 10), 1, "corruption.radius", log);
@@ -264,6 +276,21 @@ public final class TwisterConfig {
         return phase3Threshold;
     }
 
+    /** Blocks ahead of the summoner (in their facing direction) a player-summoned storm forms. */
+    public double spawnOffsetDistance() {
+        return spawnOffsetDistance;
+    }
+
+    /** Blocks above the summoner a player-summoned storm forms. */
+    public double spawnOffsetHeight() {
+        return spawnOffsetHeight;
+    }
+
+    /** Seconds after spawn during which the storm targets no one (no chase, pull, or skulls). */
+    public int spawnGraceSeconds() {
+        return spawnGraceSeconds;
+    }
+
     /** Drift speed (blocks/tick) for the given phase level (1-3); the level is clamped to that range. */
     public double phaseSpeed(int level) {
         int index = Math.max(1, Math.min(3, level)) - 1;
@@ -298,12 +325,16 @@ public final class TwisterConfig {
         return witherAmplifier;
     }
 
+    public int consumptionIntervalTicks() {
+        return consumptionIntervalTicks;
+    }
+
     public int consumptionRadius() {
         return consumptionRadius;
     }
 
-    public int maxBlocksPerTick() {
-        return maxBlocksPerTick;
+    public int maxBlocksPerCycle() {
+        return maxBlocksPerCycle;
     }
 
     public Set<Material> protectedBlocks() {

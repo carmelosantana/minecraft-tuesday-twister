@@ -55,7 +55,10 @@ final class TwisterConfigTest {
 
             assertEquals(1, config.maxActiveStorms());
             assertEquals(400.0, config.health());
-            assertEquals(60.0, config.phase2Threshold());
+            assertEquals(45.0, config.phase2Threshold());
+            assertEquals(20, config.consumptionIntervalTicks());
+            assertEquals(6, config.maxBlocksPerCycle());
+            assertEquals(5, config.spawnGraceSeconds());
             assertEquals(24, config.beamRadius());
             assertTrue(config.protectedBlocks().contains(Material.BEDROCK));
             assertEquals(Material.COBBLED_DEEPSLATE, config.corruptionPalette().get(0));

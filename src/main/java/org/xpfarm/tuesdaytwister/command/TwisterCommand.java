@@ -26,6 +26,7 @@ import org.bukkit.inventory.ItemStack;
 import org.xpfarm.tuesdaytwister.TuesdayTwisterPlugin;
 import org.xpfarm.tuesdaytwister.config.TwisterConfig;
 import org.xpfarm.tuesdaytwister.item.SummonItem;
+import org.xpfarm.tuesdaytwister.storm.SpawnPlacement;
 import org.xpfarm.tuesdaytwister.storm.StormManager;
 import org.xpfarm.tuesdaytwister.storm.WitherStorm;
 
@@ -97,7 +98,8 @@ public final class TwisterCommand implements CommandExecutor, TabCompleter {
             int[] xyz = coords.get();
             where = new Location(world, xyz[0] + 0.5, xyz[1], xyz[2] + 0.5);
         } else if (sender instanceof Player player) {
-            where = player.getLocation();
+            where = SpawnPlacement.forSummoner(player.getLocation(),
+                    config.spawnOffsetDistance(), config.spawnOffsetHeight());
         } else {
             send(sender, "Console must supply coordinates: /twister spawn <x> <y> <z> [world]",
                     NamedTextColor.RED);

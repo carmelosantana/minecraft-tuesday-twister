@@ -24,10 +24,11 @@ import org.xpfarm.tuesdaytwister.storm.StormBehavior;
 import org.xpfarm.tuesdaytwister.storm.WitherStorm;
 
 /**
- * The storm's core feeding behavior: every tick it eats up to {@link TwisterConfig#maxBlocksPerTick()}
- * of the nearest eligible blocks within {@link TwisterConfig#consumptionRadius()} and devours the
- * mobs in the same radius, converting both into growth progress. Always active (its bite scales with
- * the storm because the radius/rate come from config and the storm grows into range).
+ * The storm's core feeding behavior: once every {@link TwisterConfig#consumptionIntervalTicks()} it
+ * eats up to {@link TwisterConfig#maxBlocksPerCycle()} of the nearest eligible blocks within {@link
+ * TwisterConfig#consumptionRadius()} and devours the mobs in the same radius, converting both into
+ * growth progress. Running on an interval (rather than every tick) is what decouples growth from the
+ * 20&nbsp;TPS tick rate — eating every tick made the storm reach its final phase in seconds.
  *
  * <p>Every block is recorded in the storm's {@link WitherStorm#snapshot()} <em>before</em> it is set
  * to air (with physics disabled) so world-restore can revert it. Eligibility is decided by the pure
@@ -40,13 +41,17 @@ public final class Consumption implements StormBehavior {
 
     @Override
     public void tick(WitherStorm storm, long tick) {
+        // Feed on an interval, not every tick, so growth is paced in real time rather than by TPS.
+        if (tick % storm.config().consumptionIntervalTicks() != 0L) {
+            return;
+        }
         eatBlocks(storm);
         eatMobs(storm);
     }
 
     private void eatBlocks(WitherStorm storm) {
         TwisterConfig config = storm.config();
-        int max = config.maxBlocksPerTick();
+        int max = config.maxBlocksPerCycle();
         if (max <= 0) {
             return;
         }

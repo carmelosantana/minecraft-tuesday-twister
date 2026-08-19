@@ -8,13 +8,28 @@ max-active-storms: 1
 health: 400.0
 
 # Growth is a single progress value. Time adds progress each second; eating adds progress.
-# Crossing a threshold advances the phase and re-scales the storm.
+# Crossing a threshold advances the phase and re-scales the storm. With the defaults below the
+# storm holds phase 1 (compact, no tractor beam) for ~45s of idle time — less while it is actively
+# eating — before it grows into the Storm and, later, the Destroyer. Tune these to pace the fight;
+# /twister reload applies them live.
 growth:
   time-progress-per-second: 1.0
-  progress-per-block: 0.5
-  progress-per-mob: 2.0
-  phase2-threshold: 60.0
-  phase3-threshold: 180.0
+  progress-per-block: 0.25
+  progress-per-mob: 1.0
+  phase2-threshold: 45.0
+  phase3-threshold: 120.0
+
+# Where a player-summoned storm appears, and how long it holds before it starts hunting. This keeps
+# the summoner from spawning inside the storm and being consumed/pulled instantly. A /twister spawn
+# with explicit coordinates ignores the offset (an admin placing it means that exact spot).
+spawn:
+  # Blocks ahead of the summoner (in their facing direction) the storm forms.
+  offset-distance: 20.0
+  # Blocks above the summoner the storm forms.
+  offset-height: 12.0
+  # Seconds after spawn during which the storm targets no one: it drifts in place, does not chase,
+  # pull, or fire skulls, giving the summoner time to react. Set 0 to hunt immediately.
+  grace-seconds: 5
 
 movement:
   # Blocks per tick the storm drifts toward its target, per phase (1-indexed).
@@ -33,8 +48,13 @@ tractor-beam:
   wither-amplifier: 0
 
 consumption:
+  # Eating runs once every this many ticks (20 = once per second), NOT every tick. This decouples
+  # growth from the tick rate: at the defaults, a feeding storm gains 6 x progress-per-block per
+  # second, not per tick. Lower it to eat faster; keep it >= 1.
+  interval-ticks: 20
   radius: 6
-  max-blocks-per-tick: 8
+  # Blocks eaten per feeding cycle (see interval-ticks above), nearest first.
+  max-blocks-per-cycle: 6
   # Blocks the storm will never eat (protects bedrock and player storage).
   protected-blocks:
     - BEDROCK

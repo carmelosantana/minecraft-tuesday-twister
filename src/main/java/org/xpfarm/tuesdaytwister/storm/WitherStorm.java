@@ -62,6 +62,7 @@ public final class WitherStorm {
     private final double maxHealth;
     private final double p2;
     private final double p3;
+    private final long graceTicks;
 
     private Location center;
     private Phase phase;
@@ -90,6 +91,7 @@ public final class WitherStorm {
         this.health = config.health();
         this.p2 = config.phase2Threshold();
         this.p3 = config.phase3Threshold();
+        this.graceTicks = (long) config.spawnGraceSeconds() * 20L;
         this.progress = 0.0;
         this.phase = GrowthModel.phaseFor(progress, p2, p3);
     }
@@ -287,6 +289,13 @@ public final class WitherStorm {
     // --- Internals ------------------------------------------------------------------------------
 
     private void retarget() {
+        if (ticksAlive <= graceTicks) {
+            // Spawn grace: the storm forms in place and hunts no one yet, so the summoner is not
+            // instantly chased, pulled, or shot. Don't accrue the no-target despawn timer here.
+            target = null;
+            ticksWithoutTarget = 0;
+            return;
+        }
         if (isValidTarget(target)) {
             ticksWithoutTarget = 0;
             return;

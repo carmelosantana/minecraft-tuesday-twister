@@ -10,6 +10,7 @@
 package org.xpfarm.tuesdaytwister.listener;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
@@ -26,6 +27,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.xpfarm.tuesdaytwister.Keys;
 import org.xpfarm.tuesdaytwister.config.TwisterConfig;
 import org.xpfarm.tuesdaytwister.item.SummonItem;
+import org.xpfarm.tuesdaytwister.storm.SpawnPlacement;
 import org.xpfarm.tuesdaytwister.storm.StormManager;
 import org.xpfarm.tuesdaytwister.storm.WitherStorm;
 
@@ -34,7 +36,8 @@ import org.xpfarm.tuesdaytwister.storm.WitherStorm;
  *
  * <ul>
  *   <li><b>Summon on use</b> — a main-hand right-click with a {@link SummonItem} (and the
- *       {@code tuesdaytwister.summon} permission) spawns a storm at the player and consumes one item.
+ *       {@code tuesdaytwister.summon} permission) spawns a storm ahead of and above the player (via
+ *       {@link SpawnPlacement}, so they are not consumed on the spot) and consumes one item.
  *   <li><b>Target cleanup</b> — when a player quits, any storm targeting them drops the target so it
  *       retargets on its next tick (the storm already ignores offline players, so this is a courtesy).
  *   <li><b>Core-hit routing</b> — a hit on the core {@link Interaction} routes {@link
@@ -86,7 +89,9 @@ public final class StormListener implements Listener {
         }
 
         event.setCancelled(true);
-        if (manager.spawn(player.getLocation()).isEmpty()) {
+        Location where = SpawnPlacement.forSummoner(player.getLocation(),
+                config.spawnOffsetDistance(), config.spawnOffsetHeight());
+        if (manager.spawn(where).isEmpty()) {
             return; // at the storm cap; the item is not consumed
         }
         consumeOne(player);
