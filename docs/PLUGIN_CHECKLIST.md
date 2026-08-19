@@ -100,30 +100,32 @@ block) summon. **No gates intentionally withheld.**
 
 ## 4. Compatibility
 
-- [ ] Java 25/Paper 26.1.2 build 74 compile succeeds and `plugin.yml` uses `api-version: '26.1'`, matching the API compiled against (see `PLUGIN_LIFECYCLE.md` §4 — a lower value opts the JAR into Paper's `Commodore` bytecode rewrites).
-- [ ] Hard dependencies, soft dependencies, optional APIs, and load ordering were reviewed and declared.
-- [ ] Geyser/Floodgate/ViaVersion review covers Bedrock-safe input, UI, inventory, identity, and protocol behavior.
+- [x] Java 25/Paper 26.1.2 build 74 compile succeeds and `plugin.yml` uses `api-version: '26.1'`, matching the API compiled against. — `mvn clean verify` green on Java 25; gate 7a booted on Paper 26.1.2 build 74; embedded `plugin.yml` `api-version: '26.1'` (quoted String).
+- [x] Hard dependencies, soft dependencies, optional APIs, and load ordering were reviewed and declared. — none: Paper API only, no hard/soft deps, no load-order needs; `plugin.yml` declares none. No hidden vanilla Wither used.
+- [x] Geyser/Floodgate/ViaVersion review covers Bedrock-safe input, UI, inventory, identity, and protocol behavior. — only inputs are a right-click item + command args (Bedrock-safe); Adventure-text output; no GUI/chat-input; no protocol assumptions. Gate 7a: floodgate, Geyser-Spigot, ViaVersion all started green alongside TuesdayTwister. Bedrock *rendering* of displays/beam/item is client-behavior, deferred to gate 12.
 
 ## 5. External services
 
-- [ ] External integrations are disabled by default or require explicit configuration and have bounded timeouts.
-- [ ] Ollama/Umami-style external endpoints are optional and failure-tolerant when applicable.
-- [ ] Endpoint failure cannot fail server/plugin startup, and diagnostics redact secrets.
+- [x] External integrations are disabled by default or require explicit configuration and have bounded timeouts. — **none**: the plugin makes no outbound calls (no Ollama/Umami/network). Vacuously satisfied; no integration code exists to review.
+- [x] Ollama/Umami-style external endpoints are optional and failure-tolerant when applicable. — N/A, no external endpoints.
+- [x] Endpoint failure cannot fail server/plugin startup, and diagnostics redact secrets. — N/A, no endpoints; no secrets handled or logged.
 
 ## 6. Tests and build
 
-- [ ] Unit tests cover separable logic, configuration, serialization, permissions, and failure paths where applicable.
-- [ ] `PluginDescriptorTest` parses `plugin.yml` and `config.yml` with SnakeYAML and asserts `name`, `main`, a `String`-typed `api-version`, a fully-substituted `version`, every command the code looks up, every permission the code checks, and the declared soft dependencies.
-- [ ] `mvn --batch-mode --no-transfer-progress clean verify` succeeds.
-- [ ] The shaded releasable JAR and embedded `plugin.yml` were inspected; `original-*` JARs are excluded.
+- [x] Unit tests cover separable logic, configuration, serialization, permissions, and failure paths where applicable. — 36 tests: config parsing/validation, snapshot codec, tentacle/growth math, block-targeting/corruption predicates, damage/death math, arg parsing. Bukkit glue is intentionally runtime-verified at 7a.
+- [x] `PluginDescriptorTest` parses `plugin.yml` and `config.yml` with SnakeYAML and asserts `name`, `main`, a `String`-typed `api-version`, a fully-substituted `version`, every command the code looks up, every permission the code checks, and the declared soft dependencies. — asserts name/main/api-version(String)/version(no `${}`)/command `twister`/permissions `tuesdaytwister.summon`+`tuesdaytwister.admin`; config.yml parses. No soft dependencies exist, so that assertion is intentionally absent per the template.
+- [x] `mvn --batch-mode --no-transfer-progress clean verify` succeeds. — BUILD SUCCESS, 36/36 tests.
+- [x] The shaded releasable JAR and embedded `plugin.yml` were inspected; `original-*` JARs are excluded. — `tuesday-twister-0.1.0.jar`: `plugin.yml`+`config.yml` at root, embedded `plugin.yml` shows version `0.1.0` and `api-version: '26.1'`, 36 plugin classes, **0 leaked Bukkit/Paper API classes**, `original-*` excluded by the release regex.
 
 ## 7. Matrix
 
-- [ ] Fresh-volume [Legendary Java Minecraft Geyser Floodgate stack](https://github.com/TheRemote/Legendary-Java-Minecraft-Geyser-Floodgate) test covers every updater-managed plugin.
-- [ ] Each updater-managed plugin's manifest `enabled` value, default state, and expected fresh-volume behavior are recorded separately.
-- [ ] Paper, Geyser, Floodgate, and ViaVersion start successfully together.
-- [ ] Affected commands, permissions, persistence, and configuration reload were exercised over RCON with no server-wide hot reload.
-- [ ] Ollama and Umami unavailable-endpoint tests keep the server and plugins available when applicable.
+- [ ] Fresh-volume [Legendary Java Minecraft Geyser Floodgate stack](https://github.com/TheRemote/Legendary-Java-Minecraft-Geyser-Floodgate) test covers every updater-managed plugin. — **7b, out-of-band**; not required for this plugin's release. Single-plugin 7a run done below.
+- [ ] Each updater-managed plugin's manifest `enabled` value, default state, and expected fresh-volume behavior are recorded separately. — **7b, out-of-band** (belongs to `minecraft-plugin-matrix` after updater enrollment).
+- [x] Paper, Geyser, Floodgate, and ViaVersion start successfully together. — **7a**: fresh Legendary stack booted; Paper 26.1.2 `Done (14.071s)`, Java port served a real handshake (protocol 775), and RCON `plugins` listed `floodgate`, `Geyser-Spigot`, `TuesdayTwister`, `ViaVersion` all green.
+- [x] Affected commands, permissions, persistence, and configuration reload were exercised over RCON with no server-wide hot reload. — **7a**: `/twister` `spawn 0 100 0 world` (storm spawned, phase `super_wither`, 400 hp), `list`, `info`, `despawn all`, `reload` (config re-read), `give` (console-guarded), invalid subcommand (usage). Zero exceptions across load/enable/spawn/tick/despawn/reload in the logs. Used the plugin's own `/twister reload`, not a server hot reload.
+- [x] Ollama and Umami unavailable-endpoint tests keep the server and plugins available when applicable. — N/A, no external services.
+
+> **7a scope note — what this gate could NOT reach (for gate 12 client play-test):** No client attaches headlessly, so these remain unverified and are the gate-12 obligation — (1) the display-entity rig actually *rendering* (body/heads/glowing eyes/tentacles), growth across phases 1→2→3, and the rig following a moving storm smoothly; (2) tractor-beam pull + Wither Sickness on players; (3) block consumption + corruption editing terrain and the auto-restore reverting it on death/despawn; (4) WitherSkull explosion craters being snapshot-restored; (5) right-click summon item spawning a storm and the recipe crafting; (6) core-hit damage routing — **confirm which event fires** (`PrePlayerAttackEntityEvent` expected; `EntityDamageByEntityEvent` fallback likely dead — remove the dead handler once confirmed); (7) everything above as *rendered on a Bedrock client via Geyser*. Also confirm the StormRig runtime notes: rig follows center (not pinned), yaw-normalized center, teleport-vs-interpolation smoothness.
 
 ## 8. CI/CD
 
