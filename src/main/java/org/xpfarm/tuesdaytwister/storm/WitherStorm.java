@@ -14,11 +14,13 @@ import java.util.List;
 import java.util.UUID;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.WitherSkull;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 import org.xpfarm.tuesdaytwister.Keys;
@@ -70,6 +72,7 @@ public final class WitherStorm {
     private long ticksAlive;
     private int ticksWithoutTarget;
     private boolean shouldDespawn;
+    private boolean died;
     private Chunk forcedChunk;
 
     public WitherStorm(Plugin plugin, Keys keys, TwisterConfig config, UUID id, Location center,
@@ -191,6 +194,44 @@ public final class WitherStorm {
     /** True once the storm's health has been depleted (only possible after the core is exposed). */
     public boolean dead() {
         return health <= 0.0;
+    }
+
+    /**
+     * The death sequence for a storm whose health has been depleted, called by the manager when
+     * {@link #dead()} becomes true (a despawn without death instead uses {@link #onRemove()} plus the
+     * manager's own rig/boss-bar/restore cleanup). Plays a death sound and particle burst at the
+     * storm's center (each gated by the matching ambience flag), drops the configured {@link
+     * TwisterConfig#loot()} as items at the center, optionally reverts the world via {@link
+     * WorldSnapshot#restore()} when {@link TwisterConfig#restoreOnDeath()} is set, then tears down the
+     * boss bar, the visible {@link StormRig}, and finally {@link #onRemove()} (which releases the
+     * forced chunk and removes the core hitbox through the behavior fan-out). Idempotent: the first
+     * call runs the sequence and later calls are no-ops.
+     */
+    public void die() {
+        if (died) {
+            return;
+        }
+        died = true;
+
+        World world = world();
+        if (config.ambienceRoar()) {
+            world.playSound(center, Sound.ENTITY_WITHER_DEATH, 4.0f, 0.8f);
+        }
+        if (config.ambienceCloudParticles()) {
+            world.spawnParticle(Particle.EXPLOSION_EMITTER, center, 1);
+        }
+
+        for (TwisterConfig.LootEntry entry : config.loot()) {
+            world.dropItemNaturally(center, new ItemStack(entry.material(), entry.amount()));
+        }
+
+        if (config.restoreOnDeath()) {
+            snapshot.restore();
+        }
+
+        bossBar.removeAll();
+        rig.remove();
+        onRemove();
     }
 
     /**
