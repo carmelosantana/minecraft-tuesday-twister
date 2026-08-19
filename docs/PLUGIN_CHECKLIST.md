@@ -130,15 +130,15 @@ block) summon. **No gates intentionally withheld.**
 ## 8. CI/CD
 
 - [x] Identical standard plugin Actions workflow is installed with the required triggers, Temurin 25 build, artifact, checksum, and release behavior. — `.github/workflows/build.yml`, copied verbatim from the standard contract.
-- [ ] Successful main Actions run is recorded before tagging. — `minecraft-plugin-release`'s to tick; also pending the push above.
+- [x] Successful main Actions run is recorded before tagging. — run `32280194564` on commit `309866f` completed **success** before the tag was pushed.
 - [x] Workflow permissions contain no broader access than the documented contract. — `contents: write` only.
 
 ## 9. Release
 
-- [ ] Semantic version matches the POM, plugin metadata, and `v<version>` tag.
-- [ ] Successful tag Actions run and GitHub release are recorded.
-- [ ] Release contains exactly one updater-matching JAR plus `SHA256SUMS.txt` and no `original-*` JAR.
-- [ ] Downloaded release assets pass `sha256sum --check SHA256SUMS.txt`.
+- [x] Semantic version matches the POM, plugin metadata, and `v<version>` tag. — `0.1.0` in `pom.xml`, filtered into `plugin.yml` (embedded `version: '0.1.0'`), tag `v0.1.0`.
+- [x] Successful tag Actions run and GitHub release are recorded. — tag run `32280257229` **success**; release [v0.1.0](https://github.com/carmelosantana/minecraft-tuesday-twister/releases/tag/v0.1.0) (stable, not prerelease).
+- [x] Release contains exactly one updater-matching JAR plus `SHA256SUMS.txt` and no `original-*` JAR. — assets: `tuesday-twister-0.1.0.jar` + `SHA256SUMS.txt`; 1 releasable JAR, 0 `original-*`.
+- [x] Downloaded release assets pass `sha256sum --check SHA256SUMS.txt`. — `tuesday-twister-0.1.0.jar: OK`.
 
 ## 10. Updater
 
