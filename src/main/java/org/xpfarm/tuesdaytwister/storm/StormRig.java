@@ -100,12 +100,12 @@ public final class StormRig {
         core = spawnDisplay(world, center, Material.CRYING_OBSIDIAN, new Vector3f(), scale);
 
         for (double angle : HEAD_ANGLES) {
-            Vector3f offset = headOffset(angle);
+            Vector3f offset = headOffset(angle, scale);
             BlockDisplay head = spawnDisplay(world, center, Material.OBSIDIAN, offset, scale);
             heads.add(head);
 
-            Vector3f eyeOffset = new Vector3f(offset).add((float) (Math.sin(angle) * 0.1), 0.2f,
-                    (float) (Math.cos(angle) * 0.1));
+            Vector3f eyeOffset = new Vector3f(offset).add((float) (Math.sin(angle) * 0.1 * scale),
+                    0.2f * scale, (float) (Math.cos(angle) * 0.1 * scale));
             BlockDisplay eye = spawnDisplay(world, center, Material.PURPLE_STAINED_GLASS, eyeOffset,
                     scale * 0.3f);
             eye.setBrightness(new Display.Brightness(15, 15));
@@ -121,6 +121,12 @@ public final class StormRig {
      * Repositions and rescales the whole rig relative to {@code center} for the current phase,
      * applying intra-phase growth and animating the tentacles. If the phase gained or lost tentacle
      * chains since the last update, they are added or removed here.
+     *
+     * <p>Because a {@code Transformation}'s translation is relative to each entity's own location,
+     * every display is first teleported to {@code center} and then given its per-part local offset.
+     * The rig was originally spawned at {@code center}, so teleporting the whole set to the current
+     * {@code center} each tick keeps the body assembled while it follows the roaming storm. Part
+     * offsets scale with the rig so heads/tentacles orbit proportionally as the storm grows.
      */
     public void update(Location center, Phase phase, double growthFraction, long tick) {
         if (core == null) {
@@ -129,16 +135,16 @@ public final class StormRig {
         World world = center.getWorld();
         float scale = (float) (baseScale(phase) * (1.0 + growthFraction));
 
-        applyTransform(core, new Vector3f(), scale);
+        applyTransform(core, center, new Vector3f(), scale);
 
         for (int i = 0; i < heads.size(); i++) {
-            applyTransform(heads.get(i), headOffset(HEAD_ANGLES[i]), scale);
+            applyTransform(heads.get(i), center, headOffset(HEAD_ANGLES[i], scale), scale);
         }
         for (int i = 0; i < eyes.size(); i++) {
             double angle = HEAD_ANGLES[i];
-            Vector3f eyeOffset = headOffset(angle).add((float) (Math.sin(angle) * 0.1), 0.2f,
-                    (float) (Math.cos(angle) * 0.1));
-            applyTransform(eyes.get(i), eyeOffset, scale * 0.3f);
+            Vector3f eyeOffset = headOffset(angle, scale).add((float) (Math.sin(angle) * 0.1 * scale),
+                    0.2f * scale, (float) (Math.cos(angle) * 0.1 * scale));
+            applyTransform(eyes.get(i), center, eyeOffset, scale * 0.3f);
         }
 
         int want = tentacleCount(phase);
@@ -151,11 +157,11 @@ public final class StormRig {
 
         for (int t = 0; t < tentacles.size(); t++) {
             List<BlockDisplay> chain = tentacles.get(t);
-            Vector3f anchor = tentacleAnchor(t, tentacles.size());
+            Vector3f anchor = tentacleAnchor(t, tentacles.size(), scale);
             for (int s = 0; s < chain.size(); s++) {
-                Vector3f seg = new Vector3f(anchor)
-                        .add(Tentacles.segmentOffset(s, chain.size(), tick, TENTACLE_REACH));
-                applyTransform(chain.get(s), seg, scale * 0.6f);
+                Vector3f seg = new Vector3f(anchor).add(
+                        Tentacles.segmentOffset(s, chain.size(), tick, TENTACLE_REACH).mul(scale));
+                applyTransform(chain.get(s), center, seg, scale * 0.6f);
             }
         }
     }
@@ -197,24 +203,24 @@ public final class StormRig {
     private List<BlockDisplay> spawnTentacle(World world, Location center, int index, int count,
             float scale, long tick) {
         List<BlockDisplay> chain = new ArrayList<>(SEGMENTS_PER_TENTACLE);
-        Vector3f anchor = tentacleAnchor(index, count);
+        Vector3f anchor = tentacleAnchor(index, count, scale);
         for (int s = 0; s < SEGMENTS_PER_TENTACLE; s++) {
-            Vector3f seg = new Vector3f(anchor)
-                    .add(Tentacles.segmentOffset(s, SEGMENTS_PER_TENTACLE, tick, TENTACLE_REACH));
+            Vector3f seg = new Vector3f(anchor).add(
+                    Tentacles.segmentOffset(s, SEGMENTS_PER_TENTACLE, tick, TENTACLE_REACH).mul(scale));
             chain.add(spawnDisplay(world, center, Material.OBSIDIAN, seg, scale * 0.6f));
         }
         return chain;
     }
 
-    private Vector3f headOffset(double angle) {
-        return new Vector3f((float) (Math.cos(angle) * HEAD_RADIUS), (float) HEAD_HEIGHT,
-                (float) (Math.sin(angle) * HEAD_RADIUS));
+    private Vector3f headOffset(double angle, float scale) {
+        return new Vector3f((float) (Math.cos(angle) * HEAD_RADIUS * scale),
+                (float) (HEAD_HEIGHT * scale), (float) (Math.sin(angle) * HEAD_RADIUS * scale));
     }
 
-    private Vector3f tentacleAnchor(int index, int count) {
+    private Vector3f tentacleAnchor(int index, int count, float scale) {
         double angle = count == 0 ? 0.0 : (2.0 * Math.PI * index / count);
-        return new Vector3f((float) (Math.cos(angle) * TENTACLE_RADIUS), 0.0f,
-                (float) (Math.sin(angle) * TENTACLE_RADIUS));
+        return new Vector3f((float) (Math.cos(angle) * TENTACLE_RADIUS * scale), 0.0f,
+                (float) (Math.sin(angle) * TENTACLE_RADIUS * scale));
     }
 
     private BlockDisplay spawnDisplay(World world, Location center, Material material,
@@ -229,7 +235,8 @@ public final class StormRig {
         return display;
     }
 
-    private void applyTransform(BlockDisplay display, Vector3f offset, float scale) {
+    private void applyTransform(BlockDisplay display, Location center, Vector3f offset, float scale) {
+        display.teleport(center);
         display.setInterpolationDelay(0);
         display.setInterpolationDuration(2);
         display.setTransformation(new Transformation(offset, new Quaternionf(),
