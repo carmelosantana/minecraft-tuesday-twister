@@ -85,18 +85,18 @@ block) summon. **No gates intentionally withheld.**
 
 ## 2. Repository
 
-- [ ] Repository is `carmelosantana/minecraft-<slug>` with an SSH `origin` and `main` branch.
-- [ ] Existing user-owned worktree changes were identified and preserved.
-- [ ] No `herobrinesystems` references remain in source, metadata, workflows, remotes, or documentation.
+- [ ] Repository is `carmelosantana/minecraft-tuesday-twister` with an SSH `origin` and `main` branch. — **BLOCKED by harness**, not by evidence. Local repo initialized on branch `main` with initial commit `cfa355d`. `gh repo create` was denied by the Claude Code auto-mode classifier; per `ENVIRONMENT.md` §GitHub Access and `minecraft-plugin-ecosystem` §5 this is a blocked prerequisite, not a gate failure, and must not be routed around. **Run verbatim to unblock** (then push): `gh repo create carmelosantana/minecraft-tuesday-twister --public --description "On-brand Wither Storm raid-boss generator for Paper (play.xpfarm.org)" --homepage "https://xpfarm.org"`, then `git remote add origin git@github.com:carmelosantana/minecraft-tuesday-twister.git`, then `git push -u origin main`.
+- [x] Existing user-owned worktree changes were identified and preserved. — brand-new directory; only session-local `.claude/` (gitignored). Nothing to preserve.
+- [x] No `herobrinesystems` references remain in source, metadata, workflows, remotes, or documentation. — scan clean; the sole hit is this checklist's own guard wording.
 
 ## 3. Metadata
 
-- [ ] AGPL-3.0-or-later `LICENSE` and Maven license metadata are present and consistent.
-- [ ] `https://xpfarm.org` metadata and Carmelo Santana author metadata are present.
-- [ ] `play.xpfarm.org` is recorded as the public Minecraft server hostname where server identity is documented.
-- [ ] New work uses the `org.xpfarm` Maven group, or an existing-coordinate compatibility decision is documented.
-- [ ] Repository slug, artifact, releasable JAR, updater destination, and `plugin.yml` names are consistent.
-- [ ] No secrets committed in source, defaults, tests, logs, history, or documentation.
+- [x] AGPL-3.0-or-later `LICENSE` and Maven license metadata are present and consistent. — full AGPL `LICENSE`; POM `<licenses>` names AGPL-3.0-or-later.
+- [x] `https://xpfarm.org` metadata and Carmelo Santana author metadata are present. — POM `<url>`/`<developers>`, `plugin.yml` `author`/`website`.
+- [x] `play.xpfarm.org` is recorded as the public Minecraft server hostname where server identity is documented. — `README.md` join line.
+- [x] New work uses the `org.xpfarm` Maven group, or an existing-coordinate compatibility decision is documented. — `org.xpfarm`, no carve-out.
+- [x] Repository slug, artifact, releasable JAR, updater destination, and `plugin.yml` names are consistent. — `tuesday-twister` / `tuesday-twister` / `tuesday-twister-0.1.0.jar` / `tuesday-twister.jar` / `TuesdayTwister`.
+- [x] No secrets committed in source, defaults, tests, logs, history, or documentation. — verified; `.claude/` local config gitignored.
 
 ## 4. Compatibility
 
@@ -127,9 +127,9 @@ block) summon. **No gates intentionally withheld.**
 
 ## 8. CI/CD
 
-- [ ] Identical standard plugin Actions workflow is installed with the required triggers, Temurin 25 build, artifact, checksum, and release behavior.
-- [ ] Successful main Actions run is recorded before tagging.
-- [ ] Workflow permissions contain no broader access than the documented contract.
+- [x] Identical standard plugin Actions workflow is installed with the required triggers, Temurin 25 build, artifact, checksum, and release behavior. — `.github/workflows/build.yml`, copied verbatim from the standard contract.
+- [ ] Successful main Actions run is recorded before tagging. — `minecraft-plugin-release`'s to tick; also pending the push above.
+- [x] Workflow permissions contain no broader access than the documented contract. — `contents: write` only.
 
 ## 9. Release
 
