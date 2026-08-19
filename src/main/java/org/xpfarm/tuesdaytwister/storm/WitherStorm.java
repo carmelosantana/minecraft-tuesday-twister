@@ -257,6 +257,12 @@ public final class WitherStorm {
      * {@link #dead()} / {@link #shouldDespawn()} and handles removal.
      */
     public void tick(long tick) {
+        if (center.getWorld() == null) {
+            // The storm's world was unloaded out from under it; flag for despawn and bail before any
+            // world access NPEs. The manager reaps flagged storms after the tick pass.
+            shouldDespawn = true;
+            return;
+        }
         ticksAlive++;
         addProgress(config.timeProgressPerSecond() / 20.0);
 
@@ -397,6 +403,9 @@ public final class WitherStorm {
         skull.setVelocity(direction.clone().multiply(1.2));
         skull.setYield(config.skullPower());
         skull.setIsIncendiary(config.skullIncendiary());
+        // Tag the skull with its owning storm so the explosion crater can be snapshot-captured.
+        skull.getPersistentDataContainer()
+                .set(keys.stormId, org.bukkit.persistence.PersistentDataType.STRING, id().toString());
     }
 
     private void updateBossBar() {

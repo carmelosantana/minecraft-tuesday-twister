@@ -57,7 +57,9 @@ corruption:
 skulls:
   interval-ticks: 60
   power: 2
-  incendiary: true
+  # Enabling incendiary lets skulls start fires. Explosion craters are snapshot-captured and
+  # reverted on restore, but spreading fire is NOT, so leave this off to keep restore reliable.
+  incendiary: false
 
 world-restore:
   on-death: true

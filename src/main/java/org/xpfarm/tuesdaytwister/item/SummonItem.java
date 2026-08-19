@@ -24,13 +24,15 @@ import org.bukkit.plugin.Plugin;
 import org.xpfarm.tuesdaytwister.Keys;
 
 /**
- * The "Command Block Book": a plain named {@link Material#WRITTEN_BOOK} tagged in its persistent-data
+ * The "Command Block Book": a plain named {@link Material#BOOK} tagged in its persistent-data
  * container with {@link Keys#summonItem}. Right-clicking it spawns a storm (see the listener); it is
  * also craftable when the recipe is enabled.
  *
  * <p>Deliberately Bedrock-safe: it is a stock item with an Adventure display name and lore and a PDC
  * byte flag — no custom model data, no client-side resource pack, nothing that assumes a Java client.
- * Both Java and Bedrock (via Geyser) players see a named written book and can craft and use it.
+ * A plain {@link Material#BOOK} is used rather than a written book so right-clicking it fires a normal
+ * {@code PlayerInteractEvent} (the summon trigger) instead of opening the Bedrock book-reader UI.
+ * Both Java and Bedrock (via Geyser) players see a named book and can craft and use it.
  */
 public final class SummonItem {
 
@@ -44,7 +46,7 @@ public final class SummonItem {
 
     /** A fresh summon item: a named, lore-tagged written book carrying the {@link Keys#summonItem} flag. */
     public ItemStack create() {
-        ItemStack item = new ItemStack(Material.WRITTEN_BOOK);
+        ItemStack item = new ItemStack(Material.BOOK);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("Command Block Book", NamedTextColor.LIGHT_PURPLE)
                 .decoration(TextDecoration.ITALIC, false));

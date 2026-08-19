@@ -71,6 +71,7 @@ public final class TuesdayTwisterPlugin extends JavaPlugin {
      * summon recipe). Invoked by {@code /twister reload}.
      */
     public void reload() {
+        reloadConfig();
         config.reload(this);
         applyRecipe();
     }

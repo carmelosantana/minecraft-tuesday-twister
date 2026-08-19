@@ -150,15 +150,44 @@ public final class StormManager {
         tick++;
         List<WitherStorm> storms = new ArrayList<>(active.values());
         for (WitherStorm storm : storms) {
-            storm.tick(tick);
+            try {
+                storm.tick(tick);
+            } catch (Throwable t) {
+                // One storm's failure must not stop the others from ticking (nor recur every tick).
+                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                        "Storm " + storm.id() + " threw during tick; despawning it.", t);
+                safeDespawn(storm);
+            }
         }
         for (WitherStorm storm : storms) {
-            if (storm.dead()) {
-                storm.die();
+            try {
+                if (storm.dead()) {
+                    storm.die();
+                    active.remove(storm.id());
+                } else if (storm.shouldDespawn()) {
+                    despawn(storm);
+                }
+            } catch (Throwable t) {
+                // A failing reap must not stop the others from being reaped, nor recur every tick.
+                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                        "Storm " + storm.id() + " threw during reap; force-removing it.", t);
                 active.remove(storm.id());
-            } else if (storm.shouldDespawn()) {
-                despawn(storm);
             }
+        }
+    }
+
+    /**
+     * Despawns a storm whose tick threw, swallowing any secondary failure from the cleanup itself so
+     * the storm is always dropped from the active map (a storm that keeps throwing must not linger and
+     * recur every tick). Falls back to a bare map removal if {@link #despawn(WitherStorm)} also throws.
+     */
+    private void safeDespawn(WitherStorm storm) {
+        try {
+            despawn(storm);
+        } catch (Throwable t) {
+            plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                    "Cleanup for storm " + storm.id() + " also failed; force-removing it.", t);
+            active.remove(storm.id());
         }
     }
 

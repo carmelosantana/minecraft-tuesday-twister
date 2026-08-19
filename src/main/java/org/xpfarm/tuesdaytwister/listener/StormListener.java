@@ -10,6 +10,7 @@
 package org.xpfarm.tuesdaytwister.listener;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
@@ -17,6 +18,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -96,6 +98,34 @@ public final class StormListener implements Listener {
         for (WitherStorm storm : manager.active()) {
             if (player.equals(storm.target())) {
                 storm.setTarget(null);
+            }
+        }
+    }
+
+    /**
+     * Captures the pre-explosion state of every block a storm-fired {@link org.bukkit.entity.WitherSkull}
+     * is about to destroy, so death/despawn world-restore reverts the crater. The skull is tagged with
+     * its owning storm's id (see {@link WitherStorm#tick(long)}'s skull spawn); this handler runs before
+     * the blocks break and records each into that storm's snapshot ({@link WitherStorm#snapshot()} is
+     * idempotent, so overlap with consumption/corruption captures is harmless). Untagged explosions and
+     * skulls with no matching active storm are ignored.
+     */
+    @EventHandler(ignoreCancelled = true)
+    public void onExplode(EntityExplodeEvent event) {
+        Entity entity = event.getEntity();
+        if (entity == null) {
+            return;
+        }
+        String stormId = entity.getPersistentDataContainer().get(keys.stormId, PersistentDataType.STRING);
+        if (stormId == null) {
+            return;
+        }
+        for (WitherStorm storm : manager.active()) {
+            if (storm.id().toString().equals(stormId)) {
+                for (Block block : event.blockList()) {
+                    storm.snapshot().record(block);
+                }
+                return;
             }
         }
     }

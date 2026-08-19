@@ -148,7 +148,16 @@ public final class WorldSnapshot {
             if (line.isEmpty() || line.startsWith("#")) {
                 continue;
             }
-            SnapshotCodec.Entry entry = SnapshotCodec.decode(line);
+            SnapshotCodec.Entry entry;
+            try {
+                entry = SnapshotCodec.decode(line);
+            } catch (IllegalArgumentException ex) {
+                // One malformed line must not abort loading the whole snapshot (this runs during
+                // onEnable -> cleanupOrphans; a throw here would disable the plugin). Skip and continue.
+                plugin.getLogger().log(Level.WARNING,
+                        "Skipping malformed snapshot line in " + file + ": " + line, ex);
+                continue;
+            }
             String key = entry.world() + "," + entry.x() + "," + entry.y() + "," + entry.z();
             snapshot.recorded.putIfAbsent(key, entry);
         }

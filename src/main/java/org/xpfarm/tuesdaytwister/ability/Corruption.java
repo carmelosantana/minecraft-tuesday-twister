@@ -74,6 +74,12 @@ public final class Corruption implements StormBehavior {
         if (current.isAir() || current == Material.BEDROCK) {
             return;
         }
+        // Never corrupt protected blocks, nor tile entities / containers (chests, barrels, shulker
+        // boxes, signs, spawners, etc.), whose NBT the BlockData snapshot cannot capture or restore.
+        if (storm.config().protectedBlocks().contains(current)
+                || surface.getState() instanceof org.bukkit.block.TileState) {
+            return;
+        }
         Material next = BlockTargeting.nextCorruption(current, palette);
         if (next == current) {
             return;
