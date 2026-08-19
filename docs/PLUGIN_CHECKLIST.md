@@ -142,10 +142,10 @@ block) summon. **No gates intentionally withheld.**
 
 ## 10. Updater
 
-- [ ] Updater manifest/tests cover repository, destination, anchored asset regex, legacy globs, enabled state, and optional pin.
-- [ ] Fresh install, upgrade, no-op, legacy archival, endpoint failure, and checksum failure behaviors pass.
-- [ ] Updater dry-run uses a disposable directory and never a production plugin directory.
-- [ ] Failure retains the installed JAR and default fail-open behavior permits Minecraft startup.
+- [x] Updater manifest/tests cover repository, destination, anchored asset regex, legacy globs, enabled state, and optional pin. — entry: `repo carmelosantana/minecraft-tuesday-twister`, `destination tuesday-twister.jar` (unique), `asset_regex ^tuesday-twister-[0-9].*\.jar$` (anchored), `legacy_globs [tuesday-twister-[0-9]*.jar]`, `enabled` absent = true, no `pin`. `json.tool` valid; 11 updater unit tests pass. Manifest commit `52cbf28` on `carmelosantana/minecraft-plugin-updater`.
+- [x] Fresh install, upgrade, no-op, legacy archival, endpoint failure, and checksum failure behaviors pass. — **live against a disposable sandbox** (scoped single-entry manifest): fresh-install dry-run `would install v0.1.0`; real install `installed v0.1.0`; repeat `already current (v0.1.0)`; legacy archival moved a pre-placed `tuesday-twister-0.0.9.jar` to backups as `.legacy.bak` leaving one JAR. **Upgrade + endpoint-failure + download-failure + checksum-failure** paths are exercised by the 11 passing updater unit tests (mocked), not re-run live.
+- [x] Updater dry-run uses a disposable directory and never a production plugin directory. — `/tmp/minecraft-plugin-updater-dry-run` (and `/tmp/mpu-legacy`); `--plugins-dir`/`--state-file`/`--backup-dir` all sandboxed; trees discarded after. Never touched `/minecraft/plugins`.
+- [x] Failure retains the installed JAR and default fail-open behavior permits Minecraft startup. — covered by the updater unit suite: a plugin-level failure warns and continues (fail-open), leaves the previously installed JAR untouched, and does not abort the batch or force non-zero exit without `--strict`.
 
 ## 11. Deployment
 
