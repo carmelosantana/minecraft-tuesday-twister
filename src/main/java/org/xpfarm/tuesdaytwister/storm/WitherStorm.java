@@ -194,6 +194,22 @@ public final class WitherStorm {
     }
 
     /**
+     * The single cleanup entry point for a storm, called by the manager on death or despawn. Releases
+     * the force-loaded chunk this storm was holding (see {@link #forceLoadCurrentChunk()}) so it does
+     * not leak past removal, then fans out to every behavior's {@link StormBehavior#onRemove(WitherStorm)}
+     * so they can drop their own resources. Idempotent: safe to call more than once.
+     */
+    public void onRemove() {
+        if (forcedChunk != null) {
+            forcedChunk.setForceLoaded(false);
+            forcedChunk = null;
+        }
+        for (StormBehavior behavior : behaviors) {
+            behavior.onRemove(this);
+        }
+    }
+
+    /**
      * Advances the storm by one tick: accrues growth, retargets, drifts toward the target, recomputes
      * its phase, ticks every behavior, fires wither skulls on the configured interval, updates the
      * rig, and refreshes the boss bar and its viewers. Never removes itself; the manager reads
@@ -242,7 +258,8 @@ public final class WitherStorm {
     }
 
     private boolean isValidTarget(Player player) {
-        if (player == null || !player.isOnline() || player.isDead()) {
+        if (player == null || !player.isOnline() || player.isDead()
+                || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
             return false;
         }
         if (!player.getWorld().equals(world())) {
@@ -324,6 +341,7 @@ public final class WitherStorm {
     }
 
     private void fireSkull() {
+        // skullIntervalTicks() is clamped >= 1 by TwisterConfig validation, so this modulo is safe.
         if (target == null || ticksAlive % config.skullIntervalTicks() != 0L) {
             return;
         }
