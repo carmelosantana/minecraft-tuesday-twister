@@ -85,7 +85,7 @@ block) summon. **No gates intentionally withheld.**
 
 ## 2. Repository
 
-- [ ] Repository is `carmelosantana/minecraft-tuesday-twister` with an SSH `origin` and `main` branch. — **BLOCKED by harness**, not by evidence. Local repo initialized on branch `main` with initial commit `cfa355d`. `gh repo create` was denied by the Claude Code auto-mode classifier; per `ENVIRONMENT.md` §GitHub Access and `minecraft-plugin-ecosystem` §5 this is a blocked prerequisite, not a gate failure, and must not be routed around. **Run verbatim to unblock** (then push): `gh repo create carmelosantana/minecraft-tuesday-twister --public --description "On-brand Wither Storm raid-boss generator for Paper (play.xpfarm.org)" --homepage "https://xpfarm.org"`, then `git remote add origin git@github.com:carmelosantana/minecraft-tuesday-twister.git`, then `git push -u origin main`.
+- [x] Repository is `carmelosantana/minecraft-tuesday-twister` with an SSH `origin` and `main` branch. — created public, SSH `origin`, `main` pushed. (Note: the initial `gh repo create`/`git push` were briefly blocked by the harness auto-mode classifier and unblocked by adding a Bash allowlist; not a gate failure.)
 - [x] Existing user-owned worktree changes were identified and preserved. — brand-new directory; only session-local `.claude/` (gitignored). Nothing to preserve.
 - [x] No `herobrinesystems` references remain in source, metadata, workflows, remotes, or documentation. — scan clean; the sole hit is this checklist's own guard wording.
 
