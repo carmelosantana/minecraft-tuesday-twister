@@ -65,6 +65,11 @@ world-restore:
   # Persist snapshots to disk so a server restart can still restore eaten/corrupted terrain.
   persist-snapshots: true
 
+core:
+  hitbox-width: 3.0
+  hitbox-height: 3.0
+  damage-per-hit: 10.0
+
 ambience:
   roar: true
   lightning: true
