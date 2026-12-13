@@ -1,7 +1,7 @@
 name: TuesdayTwister
 version: '${project.version}'
 main: org.xpfarm.tuesdaytwister.TuesdayTwisterPlugin
-api-version: '26.1'
+api-version: '26.3'
 author: Carmelo Santana
 website: https://xpfarm.org
 description: Summons an on-brand, growing Wither Storm raid boss with tentacles, tractor beams, and a command-block core weak point
