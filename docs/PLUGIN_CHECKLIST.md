@@ -165,3 +165,20 @@ nothing — not release, not enrolment, not handoff.
 - [x] Client play-test obligation recorded with a named owner and a target date: `Carmelo Santana` / `2026-08-19` (performed same day; re-test owed after the v0.1.1 balance patch).
 - [ ] Client play-test outcome recorded once performed, covering Java join, Bedrock join, and any form, inventory, or rendered item behavior this plugin introduces. — **Performed 2026-08-19 (Java): summon works** — the storm spawns and functions. **Bug found:** growth accrues ~20× too fast (per-tick `Consumption` ≈ 80 progress/s vs phase thresholds 60/180), so it jumps to Destroyer in ~2s → instantly huge, 3 tractor beams, and the summoner (spawned on top of it) is pulled in and killed. Fix plan in memory `tuesday-twister-rebalance` and to ship as **v0.1.1** (rate-limit consumption, re-tune growth, spawn offset/grace, beam-feel). Box left unchecked pending the post-patch re-play-test. **UPDATE: v0.1.1 shipped 2026-08-19** with all four fixes (see gate 9); headless gate 7a confirmed the storm now holds `super_wither` after summon. Box stays unchecked pending the **client re-play-test** (Java + Bedrock): confirm offset/grace stop the instant-death, phase pacing feels right (dial `growth.*` / `consumption.interval-ticks` live via `/twister reload`), and the tractor beam is escapable once phase 2 hits.
 - [ ] Public deployment reachability confirmed during that pass: `play.xpfarm.org` reaches the intended Java and Bedrock entry points.
+
+## Release log — v0.2.0 (2026-12-13, Paper 26.3 security and CPU pass)
+
+- **Scope.** Retarget to Paper 26.3 (paper-api `26.3.build.273-stable`, `api-version: '26.3'`;
+  26.1.2 unsupported since 2026-07-26), fixes from the Codex Sol 5.6 / Daybreak Blue security
+  review (see this repo's commit log), and workflow actions pinned to commit SHAs.
+- **Gate 6.** `mvn clean verify` on Java 25.0.3: Tests run: 53, Failures: 0, Errors: 0, Skipped: 0, BUILD SUCCESS.
+- **Gate 7a/7b.** Full-roster `xpfarm-test-stack matrix up --from-local` on Paper 26.3
+  (protocol 777): 23/23 PRESENT, no plugin errors in the boot log. Idle and synthetic-load
+  JFR profiles via `tools/xpfarm-cpu-profile`; tick time 0.1 ms. No client join was performed.
+- **Gate 8b/9.** Main run `49171194470` completed/success; tag run
+  `49171612437` completed/success; assets are exactly one JAR plus `SHA256SUMS.txt`, no
+  `original-*`; `sha256sum --check`: `tuesday-twister-0.2.0.jar: OK`.
+- **Published as a prerelease on purpose.** Production reported Paper 26.2 on 2026-12-13, and a
+  26.3 `api-version` will not load there. The updater follows the latest *stable* release, so
+  production keeps the previous version until the operator moves the server to 26.3 and the
+  release is flipped with `gh release edit v0.2.0 --prerelease=false --latest`.
