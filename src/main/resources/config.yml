@@ -85,7 +85,22 @@ world-restore:
   on-death: true
   on-despawn: true
   # Persist snapshots to disk so a server restart can still restore eaten/corrupted terrain.
+  # Captures are buffered and written in batches off the main thread.
   persist-snapshots: true
+  # Restore is spread across ticks: at most this many blocks are put back per tick. Blocks in
+  # unloaded chunks are never force-loaded; they are restored when their chunk next loads (and kept
+  # in the snapshot file across restarts until then).
+  blocks-per-tick: 256
+
+# What the storm may never touch. Tile entities (chests, furnaces, hoppers, signs, spawners...) and
+# unbreakable blocks (bedrock, barriers, portal frames, command blocks...) are always spared, since
+# their contents cannot be snapshotted. A storm summoned by a player only eats/corrupts/blasts blocks
+# that player could break: a synthetic block-break event is fired as the summoner, so claim and
+# region plugins (and spawn protection) can veto it. While the summoner is offline the storm leaves
+# terrain alone. Console/command-block storms skip that check.
+protection:
+  # Worlds where the storm never modifies terrain (it still hunts, grows and fights). Example: [world_nether]
+  protected-worlds: []
 
 core:
   hitbox-width: 3.0

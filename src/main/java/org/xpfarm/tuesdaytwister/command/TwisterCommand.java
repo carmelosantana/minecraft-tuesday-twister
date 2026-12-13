@@ -106,7 +106,9 @@ public final class TwisterCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        Optional<WitherStorm> storm = manager.spawn(where);
+        // A player's storm is attributed to them (claim/region checks); console spawns are not.
+        Optional<WitherStorm> storm = manager.spawn(where,
+                sender instanceof Player p ? p.getUniqueId() : null);
         if (storm.isEmpty()) {
             send(sender, "The storm cap (" + config.maxActiveStorms()
                     + ") is already reached. Despawn one first.", NamedTextColor.RED);

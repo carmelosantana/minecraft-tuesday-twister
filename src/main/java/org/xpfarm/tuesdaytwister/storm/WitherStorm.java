@@ -26,6 +26,7 @@ import org.bukkit.util.Vector;
 import org.xpfarm.tuesdaytwister.Keys;
 import org.xpfarm.tuesdaytwister.config.Phase;
 import org.xpfarm.tuesdaytwister.config.TwisterConfig;
+import org.xpfarm.tuesdaytwister.world.BlockGuard;
 import org.xpfarm.tuesdaytwister.world.WorldSnapshot;
 
 /**
@@ -58,6 +59,8 @@ public final class WitherStorm {
     private final WorldSnapshot snapshot;
     private final BossBar bossBar;
     private final List<StormBehavior> behaviors;
+    /** The player who summoned this storm, or null for an unattributed (console/command) spawn. */
+    private final UUID summonerId;
 
     private final double maxHealth;
     private final double p2;
@@ -77,7 +80,8 @@ public final class WitherStorm {
     private Chunk forcedChunk;
 
     public WitherStorm(Plugin plugin, Keys keys, TwisterConfig config, UUID id, Location center,
-            StormRig rig, WorldSnapshot snapshot, BossBar bossBar, List<StormBehavior> behaviors) {
+            StormRig rig, WorldSnapshot snapshot, BossBar bossBar, List<StormBehavior> behaviors,
+            UUID summonerId) {
         this.plugin = plugin;
         this.keys = keys;
         this.config = config;
@@ -87,6 +91,7 @@ public final class WitherStorm {
         this.snapshot = snapshot;
         this.bossBar = bossBar;
         this.behaviors = new ArrayList<>(behaviors);
+        this.summonerId = summonerId;
         this.maxHealth = config.health();
         this.health = config.health();
         this.p2 = config.phase2Threshold();
@@ -160,6 +165,30 @@ public final class WitherStorm {
     /** The behaviors driving this storm, so the manager can fire {@link StormBehavior#onRemove}. */
     public List<StormBehavior> behaviors() {
         return behaviors;
+    }
+
+    /** The summoning player's id, or null when the storm was spawned by the console or a command block. */
+    public UUID summonerId() {
+        return summonerId;
+    }
+
+    /**
+     * Whether the storm may eat, corrupt, or blow up {@code block}. Tile entities, unbreakable blocks
+     * and blocks in {@code protection.protected-worlds} are always refused. For a player-summoned
+     * storm a synthetic {@link org.bukkit.event.block.BlockBreakEvent} is fired as the summoner and a
+     * cancellation (claim, region, spawn protection) is honoured; while the summoner is offline the
+     * storm cannot be attributed, so it leaves terrain alone. Unattributed storms (console or command
+     * block, i.e. an admin) skip the event.
+     */
+    public boolean mayAlter(org.bukkit.block.Block block) {
+        if (BlockGuard.isStructurallyProtected(block, config.protectedWorlds())) {
+            return false;
+        }
+        if (summonerId == null) {
+            return true;
+        }
+        Player summoner = plugin.getServer().getPlayer(summonerId);
+        return summoner != null && BlockGuard.actorMayBreak(block, summoner);
     }
 
     /** True once the storm has gone too long without a valid target; the manager despawns it. */

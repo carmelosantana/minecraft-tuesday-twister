@@ -33,6 +33,8 @@ import org.xpfarm.tuesdaytwister.ability.TractorBeam;
 import org.xpfarm.tuesdaytwister.config.Phase;
 import org.xpfarm.tuesdaytwister.config.TwisterConfig;
 import org.xpfarm.tuesdaytwister.core.CoreWeakPoint;
+import org.xpfarm.tuesdaytwister.world.RestoreQueue;
+import org.xpfarm.tuesdaytwister.world.SnapshotIo;
 import org.xpfarm.tuesdaytwister.world.WorldSnapshot;
 
 /**
@@ -43,7 +45,7 @@ import org.xpfarm.tuesdaytwister.world.WorldSnapshot;
  * wired storm (rig, snapshot, boss bar, behaviors) or returns empty when the cap is reached;
  * {@link #despawn(WitherStorm)} removes a storm <em>without</em> the death drops (it calls {@link
  * WitherStorm#onRemove()}, never {@link WitherStorm#die()}), optionally restoring the world first;
- * and {@link #tickAll()} — scheduled once by {@link #start()} — advances every storm, runs the death
+ * and {@link #tickAll()} — scheduled by the first spawn and cancelled when the last storm goes — advances every storm, runs the death
  * sequence on any that are {@link WitherStorm#dead() dead}, and despawns any flagged for it. All
  * iteration is done over a copied snapshot of the map so a storm removing itself mid-tick never
  * causes a concurrent-modification failure.
@@ -59,6 +61,13 @@ public final class StormManager {
     private final TwisterConfig config;
     private final Map<UUID, WitherStorm> active = new ConcurrentHashMap<>();
 
+    /** Ticks between batched snapshot flushes to the background writer. */
+    private static final long FLUSH_INTERVAL_TICKS = 20L;
+
+    private final SnapshotIo snapshotIo;
+    private final RestoreQueue restoreQueue;
+    private final WorldSnapshot.Context snapshotContext;
+
     private BukkitTask task;
     private long tick;
 
@@ -66,6 +75,10 @@ public final class StormManager {
         this.plugin = plugin;
         this.keys = keys;
         this.config = config;
+        this.snapshotIo = new SnapshotIo(plugin.getLogger());
+        this.restoreQueue = new RestoreQueue(plugin, config::restoreBlocksPerTick);
+        this.snapshotContext = new WorldSnapshot.Context(
+                plugin.getDataFolder(), plugin.getLogger(), snapshotIo, restoreQueue::enqueue);
     }
 
     /**
@@ -77,22 +90,31 @@ public final class StormManager {
      * storm is added to the active map.
      */
     public Optional<WitherStorm> spawn(Location center) {
+        return spawn(center, null);
+    }
+
+    /**
+     * As {@link #spawn(Location)}, attributing the storm's terrain changes to {@code summonerId}
+     * (null for console/command-block spawns): see {@link WitherStorm#mayAlter}.
+     */
+    public Optional<WitherStorm> spawn(Location center, UUID summonerId) {
         if (active.size() >= config.maxActiveStorms()) {
             return Optional.empty();
         }
 
         UUID id = UUID.randomUUID();
         StormRig rig = new StormRig(plugin, keys, id);
-        WorldSnapshot snapshot = new WorldSnapshot(plugin, id, config.persistSnapshots());
+        WorldSnapshot snapshot = new WorldSnapshot(snapshotContext, id, config.persistSnapshots());
         BossBar bossBar =
                 Bukkit.createBossBar("Wither Storm", BarColor.PURPLE, BarStyle.SEGMENTED_10);
         List<StormBehavior> behaviors =
                 List.of(new Consumption(), new TractorBeam(), new Corruption(), new CoreWeakPoint());
 
         WitherStorm storm = new WitherStorm(
-                plugin, keys, config, id, center, rig, snapshot, bossBar, behaviors);
+                plugin, keys, config, id, center, rig, snapshot, bossBar, behaviors, summonerId);
         rig.spawn(center, Phase.SUPER_WITHER);
         active.put(id, storm);
+        start();
         return Optional.of(storm);
     }
 
@@ -129,15 +151,28 @@ public final class StormManager {
         return active.values();
     }
 
+    /** The batched world-restore queue (the listener feeds it chunk loads). */
+    public RestoreQueue restoreQueue() {
+        return restoreQueue;
+    }
+
     /**
      * Schedules the single global tick task ({@link #tickAll()} every tick) if it is not already
-     * running, keeping the handle so {@link #shutdown()} can cancel it.
+     * running. It is started by {@link #spawn} and cancels itself once the last storm is gone, so an
+     * idle server pays nothing.
      */
-    public void start() {
+    private void start() {
         if (task != null) {
             return;
         }
         task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
+    }
+
+    private void stopIfIdle() {
+        if (active.isEmpty() && task != null) {
+            task.cancel();
+            task = null;
+        }
     }
 
     /**
@@ -174,6 +209,12 @@ public final class StormManager {
                 active.remove(storm.id());
             }
         }
+        if (tick % FLUSH_INTERVAL_TICKS == 0L) {
+            for (WitherStorm storm : active.values()) {
+                storm.snapshot().flushAsync();
+            }
+        }
+        stopIfIdle();
     }
 
     /**
@@ -201,17 +242,21 @@ public final class StormManager {
             task = null;
         }
         despawnAll();
+        // Restore loaded chunks now; parked (unloaded-chunk) work is persisted back to each snapshot
+        // file after the writer has drained, so the next startup finishes it.
+        restoreQueue.shutdown();
+        snapshotIo.close();
     }
 
     /**
      * On enable, cleans up debris a previous run may have left behind: restores every persisted
-     * orphan snapshot ({@link WorldSnapshot#findOrphans(org.bukkit.plugin.Plugin)} then {@link
-     * WorldSnapshot#loadOrphan(org.bukkit.plugin.Plugin, UUID)}), and removes any entity in a loaded
+     * orphan snapshot ({@link WorldSnapshot#findOrphans(java.io.File)} then {@link
+     * WorldSnapshot#loadOrphan(WorldSnapshot.Context, UUID)}, queued for batched restore), and removes any entity in a loaded
      * world still tagged with {@link Keys#rig} (a stranded rig or core part).
      */
     public void cleanupOrphans() {
-        for (UUID id : WorldSnapshot.findOrphans(plugin)) {
-            WorldSnapshot.loadOrphan(plugin, id).restore();
+        for (UUID id : WorldSnapshot.findOrphans(plugin.getDataFolder())) {
+            WorldSnapshot.loadOrphan(snapshotContext, id).restore();
         }
         for (World world : plugin.getServer().getWorlds()) {
             for (Entity entity : world.getEntities()) {

@@ -15,12 +15,14 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
@@ -91,7 +93,7 @@ public final class StormListener implements Listener {
         event.setCancelled(true);
         Location where = SpawnPlacement.forSummoner(player.getLocation(),
                 config.spawnOffsetDistance(), config.spawnOffsetHeight());
-        if (manager.spawn(where).isEmpty()) {
+        if (manager.spawn(where, player.getUniqueId()).isEmpty()) {
             return; // at the storm cap; the item is not consumed
         }
         consumeOne(player);
@@ -127,6 +129,9 @@ public final class StormListener implements Listener {
         }
         for (WitherStorm storm : manager.active()) {
             if (storm.id().toString().equals(stormId)) {
+                // Spare tile entities, unbreakable blocks, protected worlds and anything the
+                // summoner may not break; snapshot the rest so the crater is reverted.
+                event.blockList().removeIf(block -> !storm.mayAlter(block));
                 for (Block block : event.blockList()) {
                     storm.snapshot().record(block);
                 }
@@ -140,9 +145,35 @@ public final class StormListener implements Listener {
         routeCoreHit(event.getAttacked());
     }
 
+    /**
+     * Fallback core-hit path. Only a player's hit counts — directly or through a projectile they
+     * shot — so mobs, the storm's own skulls, or explosions never chip away at the core.
+     */
     @EventHandler(ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
+        if (attackingPlayer(event.getDamager()) == null) {
+            return;
+        }
         routeCoreHit(event.getEntity());
+    }
+
+    /** The player behind a damager (the damager itself, or a projectile's shooter), else null. */
+    static Player attackingPlayer(Entity damager) {
+        if (damager instanceof Player player) {
+            return player;
+        }
+        if (damager instanceof Projectile projectile
+                && projectile.getShooter() instanceof Player shooter) {
+            return shooter;
+        }
+        return null;
+    }
+
+    /** Lets restore work parked on an unloaded chunk resume once that chunk loads. */
+    @EventHandler
+    public void onChunkLoad(ChunkLoadEvent event) {
+        manager.restoreQueue().onChunkLoad(
+                event.getWorld(), event.getChunk().getX(), event.getChunk().getZ());
     }
 
     // --- Internals ------------------------------------------------------------------------------

@@ -19,7 +19,7 @@ import org.xpfarm.tuesdaytwister.storm.StormManager;
 
 /**
  * Plugin bootstrap: builds the {@link Keys}, {@link TwisterConfig}, and {@link StormManager}, cleans
- * up orphaned rigs/snapshots from a previous run, starts the global storm tick, and wires the
+ * up orphaned rigs/snapshots from a previous run, and wires the
  * {@code /twister} command, the {@link StormListener}, and the craftable summon recipe.
  */
 public final class TuesdayTwisterPlugin extends JavaPlugin {
@@ -39,7 +39,6 @@ public final class TuesdayTwisterPlugin extends JavaPlugin {
         summonItem = new SummonItem(this, keys);
 
         manager.cleanupOrphans();
-        manager.start();
 
         PluginCommand command = getCommand("twister");
         if (command != null) {

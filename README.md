@@ -17,6 +17,20 @@ only by destroying its exposed **command-block core**.
 World damage is real but **auto-restored** — every block the storm eats or corrupts is snapshotted
 and reverted when the storm dies or is despawned.
 
+### Protection
+
+- **Containers and tile entities are never touched** — chests, furnaces, hoppers, signs, spawners
+  and every other block entity are skipped by eating, corruption and skull craters, as are
+  unbreakable blocks (bedrock, barriers, portal frames, command blocks...).
+- **Claims are honoured.** A storm summoned by a player only changes blocks that player could
+  break: each change fires a cancellable block-break event as the summoner, so claim/region plugins
+  can veto it. While the summoner is offline the storm leaves terrain alone. Console spawns skip
+  this check.
+- **`protection.protected-worlds`** lists worlds where the storm never modifies terrain.
+- **Restore is bounded**: `world-restore.blocks-per-tick` (default 256) blocks per tick, and blocks
+  in unloaded chunks wait for their chunk to load instead of force-loading it. Snapshot captures are
+  written to disk in batches off the main thread.
+
 ### Growth phases (v1)
 
 1. **Super-Wither** — compact, three heads, fires amplified wither skulls, slow absorption.

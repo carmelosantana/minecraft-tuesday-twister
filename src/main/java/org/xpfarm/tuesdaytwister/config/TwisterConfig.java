@@ -69,6 +69,9 @@ public final class TwisterConfig {
     private boolean restoreOnDeath;
     private boolean restoreOnDespawn;
     private boolean persistSnapshots;
+    private int restoreBlocksPerTick;
+
+    private Set<String> protectedWorlds;
 
     private boolean ambienceRoar;
     private boolean ambienceLightning;
@@ -143,6 +146,10 @@ public final class TwisterConfig {
         restoreOnDeath = cfg.getBoolean("world-restore.on-death", true);
         restoreOnDespawn = cfg.getBoolean("world-restore.on-despawn", true);
         persistSnapshots = cfg.getBoolean("world-restore.persist-snapshots", true);
+        restoreBlocksPerTick = atLeast((int) cfg.getLong("world-restore.blocks-per-tick", 256), 1,
+                "world-restore.blocks-per-tick", log);
+
+        protectedWorlds = Set.copyOf(cfg.getStringList("protection.protected-worlds"));
 
         ambienceRoar = cfg.getBoolean("ambience.roar", true);
         ambienceLightning = cfg.getBoolean("ambience.lightning", true);
@@ -371,6 +378,16 @@ public final class TwisterConfig {
 
     public boolean persistSnapshots() {
         return persistSnapshots;
+    }
+
+    /** Upper bound on blocks restored per server tick; restore is spread across ticks. */
+    public int restoreBlocksPerTick() {
+        return restoreBlocksPerTick;
+    }
+
+    /** World names in which the storm never modifies terrain (it still fights and grows). */
+    public Set<String> protectedWorlds() {
+        return protectedWorlds;
     }
 
     public boolean ambienceRoar() {

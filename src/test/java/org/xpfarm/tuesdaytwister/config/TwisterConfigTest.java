@@ -64,7 +64,17 @@ final class TwisterConfigTest {
             assertEquals(Material.COBBLED_DEEPSLATE, config.corruptionPalette().get(0));
             assertEquals(java.util.List.of(new TwisterConfig.LootEntry(Material.NETHER_STAR, 1)), config.loot());
             assertEquals(10.0, config.coreDamagePerHit());
+            assertEquals(256, config.restoreBlocksPerTick());
+            assertTrue(config.protectedWorlds().isEmpty());
         }
+    }
+
+    @Test
+    void protectionAndRestoreKeysParse() {
+        TwisterConfig config = from("protection:\n  protected-worlds: [spawn]\n"
+                + "world-restore:\n  blocks-per-tick: 0\n");
+        assertTrue(config.protectedWorlds().contains("spawn"));
+        assertEquals(1, config.restoreBlocksPerTick());
     }
 
     @Test

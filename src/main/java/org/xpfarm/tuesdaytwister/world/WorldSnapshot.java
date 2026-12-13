@@ -16,43 +16,59 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.logging.Level;
-import org.bukkit.Bukkit;
+import java.util.logging.Logger;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.plugin.Plugin;
 
 /**
  * The world-restore layer for a single storm: it captures the pre-storm state of every block the
- * storm eats or corrupts and reverts them when the storm dies or despawns.
+ * storm eats or corrupts and hands them to the restore queue when the storm dies or despawns.
  *
  * <p>Each captured block is keyed by {@code world,x,y,z} so a location is only recorded once (its
- * original state, before the storm touched it). When {@link #persist} is set, every new capture is
- * appended to {@code snapshots/<stormId>.dat} so a server restart can still restore via
- * {@link #findOrphans(Plugin)} / {@link #loadOrphan(Plugin, UUID)}.
+ * original state, before the storm touched it). When {@link #persist} is set, new captures are
+ * buffered in memory and {@link #flushAsync() flushed} in batches to {@code snapshots/<stormId>.dat}
+ * on the background {@link Context#io() writer} — never one synchronous file open per block on the
+ * main thread. A server restart can still restore via {@link #findOrphans(File)} /
+ * {@link #loadOrphan(Context, UUID)}.
  *
- * <p>This class is Bukkit glue (it calls {@link Bukkit#createBlockData(String)},
- * {@link World#getBlockAt(int, int, int)} and {@link Plugin#getDataFolder()}); the pure line format
- * lives in {@link SnapshotCodec} and is unit-tested there.
+ * <p>The pure line format lives in {@link SnapshotCodec}; the batching and file handling are
+ * unit-tested with a temporary directory and an inline executor.
  */
 public final class WorldSnapshot {
 
     private static final String DIR = "snapshots";
     private static final String EXT = ".dat";
 
-    private final Plugin plugin;
+    /**
+     * Shared collaborators for every snapshot.
+     *
+     * @param dataFolder the plugin data folder ({@code snapshots/} lives under it)
+     * @param log where file problems are reported
+     * @param io the ordered background writer
+     * @param restorer receives a snapshot on {@link #restore()} (the batched restore queue)
+     */
+    public record Context(File dataFolder, Logger log, Executor io, Consumer<WorldSnapshot> restorer) {}
+
+    private final Context context;
     private final UUID stormId;
     private final boolean persist;
 
     /** Original block-data keyed by {@code world,x,y,z}, insertion-ordered for stable restore. */
     private final Map<String, SnapshotCodec.Entry> recorded = new LinkedHashMap<>();
 
-    public WorldSnapshot(Plugin plugin, UUID stormId, boolean persist) {
-        this.plugin = plugin;
+    /** Captures not yet written to disk; only touched on the main thread, swapped out on flush. */
+    private List<SnapshotCodec.Entry> pending = new ArrayList<>();
+
+    public WorldSnapshot(Context context, UUID stormId, boolean persist) {
+        this.context = context;
         this.stormId = stormId;
         this.persist = persist;
     }
@@ -63,42 +79,40 @@ public final class WorldSnapshot {
      */
     public void record(Block block) {
         World world = block.getWorld();
-        String key = world.getName() + "," + block.getX() + "," + block.getY() + "," + block.getZ();
+        String key = key(world.getName(), block.getX(), block.getY(), block.getZ());
         if (recorded.containsKey(key)) {
             return;
         }
-        SnapshotCodec.Entry entry =
-                new SnapshotCodec.Entry(
-                        world.getName(),
-                        block.getX(),
-                        block.getY(),
-                        block.getZ(),
-                        block.getBlockData().getAsString());
-        recorded.put(key, entry);
-        if (persist) {
-            append(entry);
+        recordEntry(new SnapshotCodec.Entry(
+                world.getName(), block.getX(), block.getY(), block.getZ(),
+                block.getBlockData().getAsString()));
+    }
+
+    /** Records an already-captured entry (first capture per location wins). */
+    void recordEntry(SnapshotCodec.Entry entry) {
+        String key = key(entry.world(), entry.x(), entry.y(), entry.z());
+        if (recorded.putIfAbsent(key, entry) == null && persist) {
+            pending.add(entry);
         }
     }
 
+    /** Hands buffered captures to the background writer as one append. No-op when nothing is pending. */
+    public void flushAsync() {
+        if (pending.isEmpty()) {
+            return;
+        }
+        List<SnapshotCodec.Entry> batch = pending;
+        pending = new ArrayList<>();
+        context.io().execute(() -> append(batch));
+    }
+
     /**
-     * Reverts every recorded block to its captured state, then clears the buffer and deletes the
-     * backing file. Restoration passes {@code applyPhysics=false} so reverting one block does not
-     * cascade into its neighbours.
+     * Flushes outstanding captures, then passes this snapshot to the restore queue, which reverts it
+     * in bounded batches and deletes the backing file once every block is back.
      */
     public void restore() {
-        for (SnapshotCodec.Entry e : recorded.values()) {
-            World world = Bukkit.getWorld(e.world());
-            if (world == null) {
-                continue;
-            }
-            world.getBlockAt(e.x(), e.y(), e.z())
-                    .setBlockData(Bukkit.createBlockData(e.blockData()), false);
-        }
-        recorded.clear();
-        File file = file(plugin, stormId);
-        if (file.exists() && !file.delete()) {
-            plugin.getLogger().log(Level.WARNING, "Could not delete snapshot file {0}", file);
-        }
+        flushAsync();
+        context.restorer().accept(this);
     }
 
     /** Returns the number of distinct locations currently recorded. */
@@ -106,12 +120,44 @@ public final class WorldSnapshot {
         return recorded.size();
     }
 
+    /** Removes and returns every recorded entry, in capture order, for the restore queue. */
+    Collection<SnapshotCodec.Entry> drainEntries() {
+        List<SnapshotCodec.Entry> entries = new ArrayList<>(recorded.values());
+        recorded.clear();
+        pending.clear();
+        return entries;
+    }
+
+    /** Deletes the backing file, ordered after any queued appends. */
+    void deleteFile() {
+        if (!persist) {
+            return;
+        }
+        File file = file(context.dataFolder(), stormId);
+        context.io().execute(() -> {
+            if (file.exists() && !file.delete()) {
+                context.log().log(Level.WARNING, "Could not delete snapshot file {0}", file);
+            }
+        });
+    }
+
+    /** Replaces the backing file with just {@code remaining}, so a later run finishes the restore. */
+    void persistRemaining(List<SnapshotCodec.Entry> remaining) {
+        if (!persist) {
+            context.log().warning("Storm " + stormId + " left " + remaining.size()
+                    + " block(s) unrestored in unloaded chunks (world-restore.persist-snapshots is off).");
+            return;
+        }
+        File file = file(context.dataFolder(), stormId);
+        context.io().execute(() -> write(file, remaining, false));
+    }
+
     /**
-     * Lists storm ids whose snapshot files survive on disk (e.g. after a crash). Only file stems
-     * that parse as a {@link UUID} are returned.
+     * Lists storm ids whose snapshot files survive on disk (e.g. after a crash or an interrupted
+     * restore). Only file stems that parse as a {@link UUID} are returned.
      */
-    public static List<UUID> findOrphans(Plugin plugin) {
-        File dir = new File(plugin.getDataFolder(), DIR);
+    public static List<UUID> findOrphans(File dataFolder) {
+        File dir = new File(dataFolder, DIR);
         File[] files = dir.listFiles((d, name) -> name.endsWith(EXT));
         List<UUID> orphans = new ArrayList<>();
         if (files == null) {
@@ -132,9 +178,9 @@ public final class WorldSnapshot {
      * Loads a persisted snapshot back into memory (with {@code persist=true}) so that calling
      * {@link #restore()} reverts it and removes the file.
      */
-    public static WorldSnapshot loadOrphan(Plugin plugin, UUID id) {
-        WorldSnapshot snapshot = new WorldSnapshot(plugin, id, true);
-        File file = file(plugin, id);
+    public static WorldSnapshot loadOrphan(Context context, UUID id) {
+        WorldSnapshot snapshot = new WorldSnapshot(context, id, true);
+        File file = file(context.dataFolder(), id);
         if (!file.exists()) {
             return snapshot;
         }
@@ -154,41 +200,48 @@ public final class WorldSnapshot {
             } catch (IllegalArgumentException ex) {
                 // One malformed line must not abort loading the whole snapshot (this runs during
                 // onEnable -> cleanupOrphans; a throw here would disable the plugin). Skip and continue.
-                plugin.getLogger().log(Level.WARNING,
+                context.log().log(Level.WARNING,
                         "Skipping malformed snapshot line in " + file + ": " + line, ex);
                 continue;
             }
-            String key = entry.world() + "," + entry.x() + "," + entry.y() + "," + entry.z();
-            snapshot.recorded.putIfAbsent(key, entry);
+            // Already on disk: record without re-queuing for append.
+            snapshot.recorded.putIfAbsent(key(entry.world(), entry.x(), entry.y(), entry.z()), entry);
         }
         return snapshot;
     }
 
-    private void append(SnapshotCodec.Entry entry) {
-        File file = file(plugin, stormId);
+    private void append(List<SnapshotCodec.Entry> batch) {
+        write(file(context.dataFolder(), stormId), batch, true);
+    }
+
+    private static void write(File file, List<SnapshotCodec.Entry> entries, boolean append) {
         try {
             File dir = file.getParentFile();
             if (!dir.exists() && !dir.mkdirs()) {
                 throw new IOException("Could not create snapshot directory " + dir);
             }
-            boolean fresh = !file.exists();
+            boolean fresh = !append || !file.exists();
             StringBuilder sb = new StringBuilder();
             if (fresh) {
-                sb.append(SnapshotCodec.header(entry.world())).append(System.lineSeparator());
+                sb.append(SnapshotCodec.FILE_HEADER).append(System.lineSeparator());
             }
-            sb.append(SnapshotCodec.encode(entry)).append(System.lineSeparator());
-            Files.writeString(
-                    file.toPath(),
-                    sb.toString(),
-                    StandardCharsets.UTF_8,
+            for (SnapshotCodec.Entry entry : entries) {
+                sb.append(SnapshotCodec.encode(entry)).append(System.lineSeparator());
+            }
+            Files.writeString(file.toPath(), sb.toString(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND);
+                    append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
         } catch (IOException ex) {
-            throw new UncheckedIOException("Could not append to snapshot " + file, ex);
+            throw new UncheckedIOException("Could not write snapshot " + file, ex);
         }
     }
 
-    private static File file(Plugin plugin, UUID id) {
-        return new File(new File(plugin.getDataFolder(), DIR), id + EXT);
+    private static String key(String world, int x, int y, int z) {
+        return world + "," + x + "," + y + "," + z;
+    }
+
+    static File file(File dataFolder, UUID id) {
+        return new File(new File(dataFolder, DIR), id + EXT);
     }
 }
